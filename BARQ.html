@@ -1,0 +1,200 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>BARQ • Atyab</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0d131b;color:#f8f4e9;font: bold 13px monospace;overflow:hidden;letter-spacing:2px}canvas,main,#veil,#pause{position:absolute;inset:0;width:100%;height:100%}
+main{padding:6vh 7vw;display:flex;flex-direction:column;justify-content:space-between;background:linear-gradient(90deg,#0b1019 2%,#0b1019eb 26%,transparent 71%),linear-gradient(0deg,#0b1019,transparent 35%)}
+header,footer,nav{display:flex;align-items:center;justify-content:space-between}header,footer{border-bottom:1px solid #ffffff30;padding-bottom:18px}footer{border:0;border-top:1px solid #ffffff30;padding:20px 0 0;font-size:11px;color:#bfcbd1}
+h1{font:italic 1000 min(15vw,23vh)/.95 Arial;letter-spacing:-.09em;margin:0 0 3vh -.04em}b,em{color:#ff9963}button{font:bold 16px Arial;letter-spacing:2px;color:inherit;background:#101822dd;border:1px solid #ffffff55;padding:18px;cursor:pointer;transition:.15s}
+section button{display:block;width:min(350px,45vw);margin:10px 0;text-align:left;transform:skew(-7deg)}button:hover{border-color:white;filter:brightness(1.22)}#bots{background:#ff965e;color:#151820;border:0}i{float:right}nav{position:absolute;right:8vw;bottom:19%;gap:14px;text-shadow:0 2px 6px black}nav button{padding:10px 15px}#label{font-size:19px}p{line-height:1.6;max-width:400px;letter-spacing:1px}#veil,#pause{background:#080c13;display:grid;place-content:center;text-align:center;letter-spacing:12px;font:24px monospace;letter-spacing:12px;pointer-events:none;opacity:0;transition:opacity .28s}
+#pause{pointer-events:auto;background:#0c121dee;letter-spacing:2px;opacity:1;font-size:16px;gap:15px}
+[hidden]{display:none!important}@media(max-width:760px){nav{bottom:14%;right:5%}footer,header{font-size:9px;letter-spacing:0}section{margin-bottom:70px}button{font-size:12px}}
+</style>
+<canvas id="view"></canvas>
+<main id="menu"><header><span><b>ϟ</b> ATYAB™ &nbsp; / &nbsp; 004</span><span>TEAM DEATHMATCH &nbsp; <b>05:00</b></span></header>
+<section><b>FIRST PERSON &nbsp; / &nbsp; THREE HITS</b><h1>BARQ</h1>
+<button id="bots">PLAY BOTS <i>↗</i></button><button id="live">QUICK MATCH <i>↗</i></button>
+<p id="note">Solo practice &nbsp; • &nbsp; 3 vs 3</p></section>
+<nav><button id="prev" aria-label="Previous map">‹</button><span id="label"></span><button id="next" aria-label="Next map">›</button></nav>
+<footer><span>WASD &nbsp; MOVE　 /　 MOUSE &nbsp; AIM　 /　 CLICK &nbsp; TAG</span><span>ESC &nbsp; MENU</span></footer></main>
+<div id="pause" hidden><span id="msg"></span><button id="resume">RESUME</button><button id="leave">LEAVE MATCH</button></div><div id="veil">ADHAN</div>
+<script>
+function engine(){
+const names=['SUNDIAL','RELAY','SLIPWAY','QUARRY','TURBINE','CITADEL','SWITCHBACK','FOUNDRY','CROSSWIND','TERMINAL']
+const layouts=[
+'4,4,2,4 5,11,3,2 8,6,2,2 9,10,1,3',
+'4,3,5,1 4,7,1,6 7,8,2,3 10,5,2,1',
+'3,5,6,1 5,9,7,1 4,13,5,1',
+'4,4,3,3 8,9,4,2 5,12,2,4 10,3,2,2',
+'4,5,2,6 8,5,6,1 8,8,1,5 3,14,3,1',
+'4,4,1,4 4,12,1,4 7,7,6,1 7,8,1,3 9,3,2,2',
+'3,4,7,1 6,7,1,7 9,7,5,1 3,11,1,2',
+'4,3,2,2 4,8,2,2 4,13,2,2 9,5,2,2 9,9,2,2',
+'4,4,1,5 5,8,3,1 6,12,5,1 9,4,1,2 3,14,2,1',
+'3,6,4,2 6,11,2,5 9,4,2,3 9,9,2,2 3,13,1,2']
+function grid(m){
+let g=Array.from({length:20},(_,y)=>Array.from({length:20},(_,x)=>+(x*y===0||x===19||y===19)))
+layouts[m].split(' ').forEach((s,i)=>{let [a,b,w,h]=s.split(',').map(Number);for(let x=a;x<a+w;x++)for(let y=b;y<b+h;y++)g[y][x]=g[19-y][19-x]=2+i%3});return g}
+const {cos,sin,hypot,abs,floor}=Math
+function ray(g,x,y,u,v){
+let i=floor(x),j=floor(y),a=u<0?-1:1,b=v<0?-1:1,dx=1/abs(u||1e-9),dy=1/abs(v||1e-9),h=(a<0?x-i:i+1-x)*dx,k=(b<0?y-j:j+1-y)*dy,t,side
+do{side=h<k;if(side){t=h;h+=dx;i+=a}else{t=k;k+=dy;j+=b}}while(!g[j][i])
+return [t,g[j][i],side,(side?y+t*v:x+t*u)%1]}
+function move(g,p,u,v){
+let r=.25
+function free(x,y){return ![r,-r].some(a=>[r,-r].some(b=>g[floor(y+a)][floor(x+b)]))}
+if(free(p.x+u,p.y))p.x+=u;if(free(p.x,p.y+v))p.y+=v}
+function game(m=0){
+let s={m,t:0,players:[],score:[0,0]},g=grid(m)
+function spawn(p){let right=p.team^+(s.t>=151);Object.assign(p,{x:right?17.5:2.5,y:3.5+4*(p.id>>1),a:right?Math.PI:0,pitch:0,hp:3,dead:0,wait:1.35,cd:0})}
+function add(bot=false){let id=0;while(s.players.some(p=>p.id===id))id++
+let p={id,team:id%2,bot,hits:0};spawn(p);s.players.push(p);return p}
+function fire(p){
+if(p.cd>0||p.dead||s.t>=149&&s.t<151||s.t>=300)return
+p.cd=.18;let u=cos(p.a),v=sin(p.a),d=ray(g,p.x,p.y,u,v)[0],hit
+for(let q of s.players)if(q.team!==p.team&&!q.dead){
+let x=q.x-p.x,y=q.y-p.y,z=x*u+y*v
+if(z>0&&z<d&&abs(x*v-y*u)<.41&&abs(p.pitch*z)<.41){hit=q;d=z}}
+if(hit){p.mark=.16;hit.hp--}if(hit&&!hit.hp){hit.dead=2;p.hits++;s.score[p.team]++}}
+function chase(p,q,dt){
+let x=floor(p.x),y=floor(p.y),Q=[[x,y]],seen=new Set([y*20+x])
+for(let [i,j,a,b] of Q){
+if(i===floor(q.x)&&j===floor(q.y)){let u=(a??q.x)-p.x,v=(b??q.y)-p.y,k=dt*2.3/(hypot(u,v)||1);move(g,p,u*k,v*k);return}
+for(let [r,l] of [[i+1,j],[i-1,j],[i,j+1],[i,j-1]])if(!g[l][r]&&!seen.has(l*20+r)){seen.add(l*20+r);Q.push([r,l,a??r+.5,b??l+.5])}}}
+function tick(dt,inputs){
+let old=s.t;s.t+=dt
+if(s.t>=304){s.m=(s.m+1)%10;g=grid(s.m);s.t=0;s.score=[0,0];for(let p of s.players){p.hits=0;spawn(p)}return}
+if(s.t>=149&&s.t<151||s.t>=300)return
+if(old<151&&s.t>=151)s.players.forEach(spawn)
+for(let p of s.players){
+if(p.dead){if((p.dead-=dt)<=0)spawn(p);continue}
+p.mark=Math.max(0,(p.mark||0)-dt);p.cd=Math.max(0,p.cd-dt)
+if(p.bot){
+let dist=q=>hypot(q.x-p.x,q.y-p.y),q=s.players.filter(q=>q.team!==p.team&&!q.dead).sort((a,b)=>dist(a)-dist(b))[0];if(!q)continue
+p.a=Math.atan2(q.y-p.y,q.x-p.x)
+if(ray(g,p.x,p.y,cos(p.a),sin(p.a))[0]>dist(q)){
+let k=dt*Math.sin(s.t*2+p.id);move(g,p,-sin(p.a)*k,cos(p.a)*k)
+if((p.wait-=dt)<=0){p.a+=(Math.random()-.5)*.19;fire(p);p.wait=.85+Math.random()*.9}}
+else{p.wait=.85+Math.random()*.55;chase(p,q,dt)}
+}else{
+let h=inputs[p.id];if(!h)continue
+if(h.reset!==s.m+'-'+(s.t>=151)){h.reset=s.m+'-'+(s.t>=151);h.a=p.a;h.pitch=0}
+p.a=h.a;p.pitch=h.pitch
+let k=dt*4/Math.max(1,hypot(h.f,h.r));move(g,p,k*(cos(p.a)*h.f-sin(p.a)*h.r),k*(sin(p.a)*h.f+cos(p.a)*h.r))
+if(h.shot){fire(p);h.shot=false}
+}}}
+return {s,add,tick}}
+return {names,grid,ray,game}}
+// client
+const {names,grid,ray,game}=engine(),$=id=>document.getElementById(id),c=$('view'),ctx=c.getContext('2d'),menu=$('menu'),panel=$('pause'),veil=$('veil')
+let W,H,m=0,g,sim,state,id=0,stream,token,keys={},angle=0,pitch=0,last=0,reset='',busy=false,shot=false,prevhp=3,hurt=0
+const {cos,sin,PI}=Math,colors=['#50ebff','#ff7048']
+function box(x,y,w,h,col){ctx.fillStyle=col;ctx.fillRect(x,y,w,h)}
+function line(x,y,u,v,col,width=1){ctx.strokeStyle=col;ctx.lineWidth=width;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(u,v);ctx.stroke()}
+function poly(points,col){ctx.fillStyle=col;ctx.beginPath();for(let p of points)ctx.lineTo(...p);ctx.closePath();ctx.fill()}
+function grad(y,z,a,b){let l=ctx.createLinearGradient(0,y,0,z);l.addColorStop(0,a);l.addColorStop(1,b);return l}
+function label(t,x,y,size=15,col='white',align='center'){ctx.textAlign=align;ctx.font='bold '+size+'px monospace';ctx.fillStyle=col;ctx.fillText(t,x,y)}
+function lobby(){
+g=grid(m);$('label').textContent=String(m+1).padStart(2,'0')+' / '+names[m]
+box(0,0,W,H,grad(0,H,'#384260','#e88653'))
+let k=Math.min(W/68,H/35)
+ctx.save();ctx.translate(W*.704,H*.46);ctx.scale(k,k)
+ctx.fillStyle='#ffbd82';ctx.beginPath();ctx.arc(0,-5,7,0,7);ctx.fill()
+for(let i=-45;i<45;i++){line(i-40,-20,i+40,20,'#ffffff18');line(i+40,-20,i-40,20,'#ffffff18')}
+for(let y=0;y<20;y++)for(let x=0;x<20;x++){
+let a=x-y,b=(x+y-19)*.5,v=g[y][x],h=v===1?.6:v?1.65:0
+poly([[a,b-.5-h],[a+1,b-h],[a,b+.5-h],[a-1,b-h]],['#495566','#ffb273','#fcdfb6','#ff9361','#9ae7ec'][v])
+if(v){poly([[a-1,b-h],[a,b+.5-h],[a,b+.5],[a-1,b]],'#243247');poly([[a+1,b-h],[a,b+.5-h],[a,b+.5],[a+1,b]],'#774839')}}
+ctx.restore()}
+onresize=()=>{W=c.width=Math.min(innerWidth,1600);H=c.height=Math.round(W*innerHeight/innerWidth);if(!state)lobby()};onresize()
+$('next').onclick=()=>{m=(m+1)%10;lobby()};$('prev').onclick=()=>{m=(m+9)%10;lobby()}
+function draw(p){
+let t=state.t,mid=H/2+pitch*W*.68,f=W*.68,u=cos(angle),v=sin(angle),depth=[],hue=[215,189,224,18,245,205,200,355,165,235][m]
+box(0,0,W,H,grad(0,mid,'hsl('+hue+',42%,32%)',t>=151?'#ff9266':'#ffd6a2'))
+let sun=W/2+Math.tan(.32-angle)*f
+if(cos(.32-angle)>0){ctx.fillStyle='#ffefc1';ctx.beginPath();ctx.arc(sun,mid-H*.28,H*.103,0,7);ctx.fill()}
+for(let i=0;i<W;i+=3){let a=angle+Math.atan((i-W/2)/f);box(i,mid-H*(.14+.04*sin(17*a)+.03*cos(34*a)+.006*sin(102*a)),3,H,'#71566a88')}
+box(0,mid,W,H,grad(mid,Math.max(mid+1,H),'#a07e72','#222e40'))
+for(let i=1;i<40;i++){let y=mid+f*.9/i;line(0,y,W,y,'#ffdec832')}
+for(let i=-12;i<=12;i++)line(W/2,mid,W/2+i*W*.16,mid+H,'#ffdec828')
+for(let i=0;i<W;i+=2){
+let j=(i-W/2)/f,[d,n,side,r]=ray(g,p.x,p.y,u-j*v,v+j*u),h=f/d,y=mid-h*(n===1?.72:1.25)
+depth[i]=depth[i+1]=d
+let l=(side?31:45)+Math.min(12,d)-((r<.025||r>.98)?13:0)
+box(i,y,2,mid+.9*h-y,'hsl('+(n===3?16:hue)+','+(n===3?55:24)+'%,'+l+'%)')
+box(i,y,2,.039*h,'#ffd39c');box(i,y+.09*h,2,.1*h,'#18233099')
+box(i,mid+.73*h,2,.17*h,'#111f30aa')
+if(r>.12&&r<.88)box(i,mid+.62*h,2,.035*h,n===3?'#ffae74':'#89dce1')
+if(r>.3&&r<.7&&n===4)box(i,y+.26*h,2,.16*h,'#1e2c41')
+}
+let targets=[]
+for(let q of state.players)if(q!==p&&!q.dead){
+let a=q.x-p.x,b=q.y-p.y,z=a*u+b*v;if(z>.12)targets.push({q,z,x:W/2+f*(b*u-a*v)/z})}
+for(let {q,z,x} of targets.sort((a,b)=>b.z-a.z)){
+let k=.41*f/z,col=colors[q.team]
+if(x+k<0||x-k>W)continue
+ctx.save();ctx.beginPath();for(let i=Math.max(0,Math.floor(x-k));i<=Math.min(W-1,x+k);i++)if(depth[i]>z)ctx.rect(i,0,1,H)
+ctx.clip();ctx.translate(x,mid);ctx.scale(k,k)
+box(-.92,2,.0+1.84,.13,'#09152477')
+poly([[-1,-.58],[-.58,-1],[.58,-1],[1,-.58],[1,.58],[.58,1],[-.58,1],[-1,.58]],col)
+box(-.9,-.52,1.8,1.04,'#101e2d');box(-.52,-.88,1.04,1.76,'#23374b')
+poly([[0,-.71],[.71,0],[0,.71],[-.71,0]],col);poly([[0,-.4],[.4,0],[0,.4],[-.4,0]],'#132335')
+for(let i=0;i<3;i++)box(-.94+i*.64,-1.34,.57,.15,i<q.hp?col:'#202531')
+ctx.restore()}
+if(p.hp<prevhp)hurt=performance.now()+220;prevhp=p.hp
+if(performance.now()<hurt)box(0,0,W,H,'#ff452c33')
+let X=W/2,Y=H/2
+for(let i of [-1,1]){line(X+i*5,Y,X+i*13,Y,'white',2);line(X,Y+i*5,X,Y+i*13,'white',2)
+if(p.mark)for(let j of [-1,1])line(X+i*9,Y+j*9,X+i*16,Y+j*16,'#ff9750',3)}
+box(X-1,Y-1,3,3,'white');if(p.cd>0)box(X-12,Y+20,24*p.cd/.18,2,colors[p.team])
+box(X-119,16,238,50,'#0b1525e6')
+let sec=Math.max(0,Math.ceil(300-t))
+label(Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0'),X,49,23)
+state.score.forEach((a,i)=>label(a,X+(i?86:-86),49,24,colors[i]))
+label(names[m]+'  /  '+(sim?'BOTS':'LIVE'),22,37,15,'white','left')
+label('TAGS  '+p.hits,W-20,37,16,'white','right')
+for(let i=0;i<3;i++)box(24+i*44,H-39,40,11,i<p.hp?colors[p.team]:'#111824')
+label('YOUR TEAM',24,H-50,14,colors[p.team],'left')
+label('CLICK   /   PULSE',W-20,H-30,15,'white','right')
+if(p.dead||t>=300){box(0,0,W,H,'#081422bc');label(t>=300?(state.score[0]===state.score[1]?'DRAW':state.score[p.team]>state.score[1-p.team]?'VICTORY':'DEFEAT'):'RESPAWN  '+Math.ceil(p.dead),X,Y,32);if(t>=300)label('NEXT  /  '+names[(m+1)%10],X,Y+40)}
+veil.style.opacity=t>=149&&t<151?1:0
+}
+function lock(){try{c.requestPointerLock()?.catch(()=>{})}catch{}}
+function start(){$('resume').hidden=false;$('resume').textContent='RESUME';menu.hidden=true;panel.hidden=true;reset='';last=performance.now();lock()}
+$('bots').onclick=()=>{sim=game(m);id=sim.add().id;for(let i=0;i<5;i++)sim.add(true);state=sim.s;start()}
+function input(){return {f:+!!keys.KeyW-!!keys.KeyS,r:+!!keys.KeyD-!!keys.KeyA,a:angle,pitch,shot}}
+let session=0
+function exitGame(){
+session++;document.exitPointerLock?.();state=sim=token=null;panel.hidden=true;menu.hidden=false;keys={};shot=false;veil.style.opacity=0;lobby()}
+$('leave').onclick=exitGame
+function pause(){if(!state||state.t>=149&&state.t<151)return;$('resume').textContent='RESUME';keys={};shot=false;panel.hidden=false;$('msg').textContent=sim?'PRACTICE PAUSED':'MATCH IN PROGRESS';$('resume').hidden=false}
+$('resume').onclick=()=>{panel.hidden=true;last=performance.now();lock()}
+document.onpointerlockchange=()=>{if(!document.pointerLockElement)pause()}
+onkeydown=e=>{if(e.code==='Escape')pause();else keys[e.code]=true}
+onkeyup=e=>keys[e.code]=false
+onblur=()=>{keys={}}
+onmousemove=e=>{if(state&&panel.hidden){angle+=e.movementX*.0025;pitch=Math.min(.32,Math.max(-.32,pitch-e.movementY*.0016))}}
+c.onmousedown=e=>{if(!e.button&&state&&panel.hidden){shot=true;if(!document.pointerLockElement)lock()}}
+$('live').onclick=()=>{
+if(location.protocol==='file:'){$('note').textContent='Quick Match needs the BARQ server. Open the address shown by START.bat in the server pack.';return}
+menu.hidden=true;panel.hidden=false;$('resume').hidden=true;$('msg').textContent='FINDING PLAYERS…';poll(++session)}
+async function poll(n){
+if(session!==n)return
+try{
+let body=JSON.stringify({token,...input()});shot=false
+let res=await fetch('/play',{method:'POST',headers:{'Content-Type':'application/json'},body,signal:AbortSignal.timeout(4000)})
+if(!res.ok)throw Error()
+let data=await res.json();if(session!==n)return
+token=data.token;id=data.id
+if(data.s){let fresh=!state;state=data.s;if(fresh){panel.hidden=false;$('resume').hidden=false;$('resume').textContent='ENTER ARENA';$('msg').textContent='MATCH FOUND';reset=''}}
+else{$('msg').textContent='WAITING FOR OPPONENT';$('resume').hidden=true;panel.hidden=false;state=null;veil.style.opacity=0}
+setTimeout(()=>poll(n),30)
+}catch{if(session===n){exitGame();$('note').textContent='Server unavailable. Try again or play bots.'}}}
+function frame(now){
+requestAnimationFrame(frame)
+let dt=Math.min(.09,(now-last)/1000);last=now
+if(!state)return
+let p=state.players.find(q=>q.id===id),r=state.m+'-'+(state.t>=151)
+if(reset!==r){reset=r;m=state.m;g=grid(m);angle=p.a;pitch=0;shot=false}
+if(sim&&(panel.hidden||state.t>=149&&state.t<151)){sim.tick(dt,{0:{...input(),reset}});shot=false}
+draw(p)}
+requestAnimationFrame(frame)
+</script></html>
